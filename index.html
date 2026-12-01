@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LikeVIR — проверка файлов на вредоносные признаки | LK</title>
+<meta name="description" content="LikeVIR Online — локальная проверка файлов на вредоносные признаки прямо в браузере. Файл не загружается на сервер. Компания LK.">
+<meta name="theme-color" content="#080c11">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123027'/%3E%3Cpath d='M16 6l8 3v7c0 5.2-3.4 8.6-8 10-4.6-1.4-8-4.8-8-10V9l8-3z' fill='none' stroke='%232ee6a8' stroke-width='1.8'/%3E%3Cpath d='M12.2 16.2l2.7 2.7 5-5.2' fill='none' stroke='%232ee6a8' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand__mark">LK</span>
+      <span>
+        <span class="brand__name">Like<span>VIR</span></span>
+        <span class="brand__sub">online scanner</span>
+      </span>
+    </a>
+    <nav class="nav">
+      <a href="#how">Как работает</a>
+      <a href="#limits">Ограничения</a>
+      <a class="doc-link" href="#docs">Документы</a>
+      <a class="btn btn--primary" href="#scan">Проверить файл</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <span class="eyebrow"><i></i>Компания LK · продукт LikeVIR</span>
+        <h1>Проверьте файл на вредоносные признаки — <em>прямо в браузере</em></h1>
+        <p class="lead">Файл не загружается на сервер: хэш, сигнатуры и эвристические проверки выполняются на вашем устройстве. Результат — за пару секунд, без регистрации и без отправки данных.</p>
+        <div class="cta-row">
+          <a class="btn btn--primary" href="#scan">Проверить файл</a>
+          <a class="btn btn--ghost" href="#how">Как это работает</a>
+        </div>
+        <div class="stats">
+          <div>
+            <div class="stat__num">0 байт</div>
+            <div class="stat__label">уходит на сервер</div>
+          </div>
+          <div>
+            <div class="stat__num">128 МБ</div>
+            <div class="stat__label">максимальный размер</div>
+          </div>
+          <div>
+            <div class="stat__num">12</div>
+            <div class="stat__label">типов проверок</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scanner" id="scan">
+        <div class="scanner__head">
+          <h2 class="scanner__title">Проверить файл</h2>
+          <span class="pill">локально</span>
+        </div>
+
+        <label class="drop" id="drop" for="file">
+          <input id="file" class="visually-hidden" type="file" multiple>
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <path d="M7 10l5-5 5 5"/>
+            <path d="M12 5v12"/>
+          </svg>
+          <strong>Перетащите файл сюда</strong>
+          <span>или нажмите, чтобы выбрать · до 128 МБ</span>
+        </label>
+
+        <div class="status" id="status" hidden>
+          <span class="spinner"></span>
+          <span id="status-text">Читаю файл…</span>
+        </div>
+
+        <div class="results" id="results"></div>
+
+        <p class="scanner__note">
+          LikeVIR Online выполняет <b>эвристическую</b> проверку и не гарантирует отсутствие угроз.
+          <a href="docs/disclaimer.html">Что означает результат</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section__head">
+        <h2>Как это работает</h2>
+        <p class="section__lead">Три шага, ни одного запроса к серверу. Код страницы можно открыть и проверить — вся логика на клиенте.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step__num">1</div>
+          <h3>Файл читается локально</h3>
+          <p>Браузер открывает выбранный файл в память вкладки. Содержимое никуда не передаётся: нет ни загрузки, ни очередей, ни хранения на сервере.</p>
+        </div>
+        <div class="step">
+          <div class="step__num">2</div>
+          <h3>Считается хэш и тип</h3>
+          <p>Вычисляется SHA-256 и определяется реальный формат по сигнатуре, а не по расширению. Это позволяет заметить подмену расширения.</p>
+        </div>
+        <div class="step">
+          <div class="step__num">3</div>
+          <h3>Выполняются проверки</h3>
+          <p>Сверка с тестовой сигнатурой, анализ имени файла, вложений в архивах, макросов в документах Office и признаков исполняемого кода.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="wrap">
+      <div class="section__head">
+        <h2>Что проверяется</h2>
+        <p class="section__lead">Набор проверок подобран так, чтобы ловить типичные схемы маскировки, а не только совпадения по базе.</p>
+      </div>
+      <div class="grid-4">
+        <div class="card">
+          <div class="card__icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8.3-8 9.6C7.4 20.3 4 17 4 12V6l8-3z"/></svg>
+          </div>
+          <h3>Сигнатуры</h3>
+          <p>Совпадение с эталонным тестовым файлом EICAR — безопасный способ убедиться, что проверка действительно работает.</p>
+        </div>
+        <div class="card">
+          <div class="card__icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7l9 9-7 7-9-9V4z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg>
+          </div>
+          <h3>Подмена расширения</h3>
+          <p>Сверка заявленного расширения с реальной сигнатурой: изображение, внутри которого лежит исполняемый файл, будет помечено.</p>
+        </div>
+        <div class="card">
+          <div class="card__icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>
+          </div>
+          <h3>Архивы и вложения</h3>
+          <p>Просмотр списка файлов внутри ZIP и документов Office: исполняемые файлы и макросы VBA отмечаются отдельно.</p>
+        </div>
+        <div class="card">
+          <div class="card__icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+          </div>
+          <h3>Имя файла</h3>
+          <p>Двойные расширения, невидимые реверсивные символы и прочие трюки, которыми маскируют исполняемые файлы под документы.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <div class="wrap">
+      <div class="limits">
+        <h2>Границы возможностей — прочитайте до использования</h2>
+        <ul>
+          <li><b>Это не антивирус.</b> LikeVIR Online проверяет отдельный файл по запросу и не защищает устройство постоянно. Он не заменяет установленный антивирус и не мешает работе вредоносных программ.</li>
+          <li><b>Возможны ложные пропуски.</b> Новое или специально замаскированное вредоносное ПО может не иметь ни одного из проверяемых признаков. Отсутствие замечаний не означает, что файл безопасен.</li>
+          <li><b>Возможны ложные срабатывания.</b> Скрипты, установщики и документы с макросами помечаются как «подозрительные», даже если они безвредны.</li>
+          <li><b>Нет проверки ссылок и почты</b>, нет облачной базы угроз и карантина — только локальный анализ выбранного файла.</li>
+          <li><b>Результат — вспомогательная информация</b>, а не заключение экспертизы. Решение о запуске файла принимаете вы.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="docs">
+    <div class="wrap">
+      <div class="section__head">
+        <h2>Документы</h2>
+        <p class="section__lead">Условия, политика и честное описание того, где сервис может ошибаться. Коротко, без юридического тумана.</p>
+      </div>
+      <div class="doc-grid">
+        <a class="doc-card" href="docs/terms.html">
+          <span class="doc-card__tag">правовое</span>
+          <span class="doc-card__title">Условия использования</span>
+          <p class="doc-card__text">Что сервис делает и чего не делает, правила использования, ответственность сторон.</p>
+          <span class="doc-card__more">Читать →</span>
+        </a>
+        <a class="doc-card" href="docs/privacy.html">
+          <span class="doc-card__tag">данные</span>
+          <span class="doc-card__title">Политика конфиденциальности</span>
+          <p class="doc-card__text">Какие данные обрабатываются. Короткий ответ: файлы не покидают ваше устройство.</p>
+          <span class="doc-card__more">Читать →</span>
+        </a>
+        <a class="doc-card" href="docs/disclaimer.html">
+          <span class="doc-card__tag">важно</span>
+          <span class="doc-card__title">Отказ от ответственности</span>
+          <p class="doc-card__text">Почему сайт может ошибаться, что означает каждый вердикт и на что нельзя опираться.</p>
+          <span class="doc-card__more">Читать →</span>
+        </a>
+        <a class="doc-card" href="docs/methods.html">
+          <span class="doc-card__tag">техническое</span>
+          <span class="doc-card__title">Методика проверки</span>
+          <p class="doc-card__text">Список всех проверок, как они устроены и какие ограничения у каждой.</p>
+          <span class="doc-card__more">Читать →</span>
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <p class="footer-note">
+        <b>LK</b> · LikeVIR Online — демонстрационный онлайн-сканер. Результаты носят справочный характер и не являются гарантией безопасности файла.
+        <br>© 2026 LK. Все права защищены.
+      </p>
+    </div>
+    <nav class="footer-links">
+      <a href="docs/terms.html">Условия</a>
+      <a href="docs/privacy.html">Конфиденциальность</a>
+      <a href="docs/disclaimer.html">Отказ от ответственности</a>
+      <a href="docs/methods.html">Методика</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>
