@@ -37,6 +37,12 @@
   var BAIT_WORDS = ["login", "signin", "verify", "secure", "account", "update", "wallet",
                     "confirm", "password", "auth", "support", "bonus", "prize"];
 
+  var BRANDS = ["sberbank", "sber", "vtb", "tinkoff", "tbank", "alfabank", "gazprombank",
+                "gosuslugi", "yandex", "mail", "vk", "ok", "telegram", "whatsapp",
+                "google", "gmail", "apple", "icloud", "microsoft", "outlook", "paypal",
+                "binance", "ozon", "wildberries", "avito", "mts", "megafon", "beeline",
+                "qiwi", "yoomoney", "steam", "netflix", "dns-shop", "citilink"];
+
   var TOTAL = 0;
 
   /* ---------- helpers ---------- */
@@ -56,6 +62,80 @@
   function prevExt(name) {
     var parts = (name || "").split(".");
     return parts.length > 2 ? parts[parts.length - 2].toLowerCase() : "";
+  }
+
+  function entropy(bytes, from, to) {
+    var counts = new Uint32Array(256);
+    var total = 0;
+    for (var i = from; i < to; i++) { counts[bytes[i]]++; total++; }
+    if (!total) return 0;
+    var h = 0;
+    for (var j = 0; j < 256; j++) {
+      if (!counts[j]) continue;
+      var p = counts[j] / total;
+      h -= p * Math.log(p) / Math.LN2;
+    }
+    return h;
+  }
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    var prev = [];
+    for (var j = 0; j <= b.length; j++) prev[j] = j;
+    for (var i = 1; i <= a.length; i++) {
+      var cur = [i];
+      for (var k = 1; k <= b.length; k++) {
+        var cost = a.charAt(i - 1) === b.charAt(k - 1) ? 0 : 1;
+        cur[k] = Math.min(prev[k] + 1, cur[k - 1] + 1, prev[k - 1] + cost);
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  function parsePE(bytes) {
+    try {
+      if (bytes.length < 64) return null;
+      var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (dv.getUint16(0, true) !== 0x5a4d) return null;
+      var lfanew = dv.getUint32(0x3c, true);
+      if (lfanew + 24 > bytes.length) return null;
+      if (dv.getUint32(lfanew, true) !== 0x00004550) return null;
+
+      var machine = dv.getUint16(lfanew + 4, true);
+      var numSec = dv.getUint16(lfanew + 6, true);
+      var optSize = dv.getUint16(lfanew + 20, true);
+      var optOff = lfanew + 24;
+      var magic = optOff + 2 <= bytes.length ? dv.getUint16(optOff, true) : 0;
+      var entry = optOff + 20 <= bytes.length ? dv.getUint32(optOff + 16, true) : 0;
+      var secOff = optOff + optSize;
+      var sections = [];
+
+      for (var i = 0; i < numSec; i++) {
+        var o = secOff + i * 40;
+        if (o + 40 > bytes.length) break;
+        var name = "";
+        for (var k = 0; k < 8; k++) {
+          var c = bytes[o + k];
+          if (!c) break;
+          name += String.fromCharCode(c);
+        }
+        sections.push({
+          name: name,
+          vaddr: dv.getUint32(o + 12, true),
+          vsize: dv.getUint32(o + 8, true),
+          rawSize: dv.getUint32(o + 16, true),
+          rawPtr: dv.getUint32(o + 20, true),
+          chars: dv.getUint32(o + 36, true)
+        });
+      }
+
+      return { machine: machine, numSec: numSec, magic: magic, entry: entry, sections: sections };
+    } catch (e) {
+      return null;
+    }
   }
 
   function fmtSize(n) {
@@ -96,6 +176,29 @@
     if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38])) return { kind: "gif", label: "Изображение GIF" };
     if (startsWith(bytes, [0x1f, 0x8b])) return { kind: "gzip", label: "Архив GZIP" };
     if (startsWith(bytes, [0x4d, 0x53, 0x43, 0x46])) return { kind: "cab", label: "Архив CAB" };
+    if (startsWith(bytes, [0x4c, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00])) return { kind: "lnk", label: "Ярлык Windows (LNK)" };
+    if (startsWith(bytes, [0xfe, 0xed, 0xfa, 0xce]) || startsWith(bytes, [0xcf, 0xfa, 0xed, 0xfe]) ||
+        startsWith(bytes, [0xce, 0xfa, 0xed, 0xfe]) || startsWith(bytes, [0xfe, 0xed, 0xfa, 0xcf])) {
+      return { kind: "macho", label: "Исполняемый файл macOS (Mach-O)" };
+    }
+    if (startsWith(bytes, [0x49, 0x49, 0x2a, 0x00]) || startsWith(bytes, [0x4d, 0x4d, 0x00, 0x2a])) {
+      return { kind: "tiff", label: "Изображение TIFF" };
+    }
+    if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && bytes.length > 11) {
+      var riff = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+      if (riff === "WEBP") return { kind: "webp", label: "Изображение WebP" };
+      if (riff === "WAVE") return { kind: "wav", label: "Аудио WAV" };
+      if (riff === "AVI ") return { kind: "avi", label: "Видео AVI" };
+    }
+    if (startsWith(bytes, [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66])) {
+      return { kind: "sqlite", label: "База данных SQLite" };
+    }
+    if (bytes.length > 262 && startsWith(bytes, [0x75, 0x73, 0x74, 0x61, 0x72], 257)) {
+      return { kind: "tar", label: "Архив TAR" };
+    }
+    if (bytes.length > 32773 && startsWith(bytes, [0x43, 0x44, 0x30, 0x30, 0x31], 32769)) {
+      return { kind: "iso", label: "Образ диска ISO" };
+    }
     if (startsWith(bytes, [0x7b, 0x5c, 0x72, 0x74, 0x66])) return { kind: "rtf", label: "Документ RTF" };
     if (startsWith(bytes, [0x49, 0x44, 0x33])) return { kind: "mp3", label: "Аудио MP3" };
     if (startsWith(bytes, [0x66, 0x74, 0x79, 0x70], 4)) return { kind: "mp4", label: "Видео MP4 / MOV" };
@@ -140,7 +243,11 @@
         var elen = dv.getUint16(off + 30, true);
         var clen = dv.getUint16(off + 32, true);
         if (off + 46 + nlen > len) break;
-        names.push(dec.decode(u8.subarray(off + 46, off + 46 + nlen)));
+        names.push({
+          name: dec.decode(u8.subarray(off + 46, off + 46 + nlen)),
+          csize: dv.getUint32(off + 20, true),
+          usize: dv.getUint32(off + 24, true)
+        });
         off += 46 + nlen + elen + clen;
       }
       return names;
@@ -240,7 +347,8 @@
         }
 
         if (type.kind === "zip") {
-          var entries = zipEntries(buffer);
+          var entryList = zipEntries(buffer);
+          var entries = entryList.map(function (x) { return x.name; });
           var lower = entries.map(function (x) { return x.toLowerCase(); });
           var macros = lower.some(function (x) { return x.indexOf("vbaproject.bin") !== -1; });
           var executables = lower.filter(function (x) {
@@ -273,6 +381,26 @@
               detail: entries.length ? "Просмотрено файлов внутри: " + entries.length + "." : "Список вложений прочитать не удалось."
             });
           }
+
+          var totalU = 0, totalC = 0;
+          entryList.forEach(function (x) { totalU += x.usize; totalC += x.csize; });
+
+          if (totalC > 0 && totalU / totalC > 200 && totalU > 100 * 1024 * 1024) {
+            checks.push({
+              status: "warn",
+              label: "Архив сжимается в сотни раз",
+              detail: "Сжато " + fmtSize(totalC) + ", после распаковки — около " + fmtSize(totalU) +
+                ". Так устроены «архивные бомбы»: они раздуваются и заполняют диск. Распаковывайте с контролем свободного места."
+            });
+          }
+
+          if (entryList.length > 10000) {
+            checks.push({
+              status: "info",
+              label: "Очень много файлов внутри",
+              detail: "В архиве " + entryList.length + " элементов. Просмотреть их вручную трудно — распаковывайте частями."
+            });
+          }
         }
 
         if (type.kind === "ole") {
@@ -288,15 +416,144 @@
         }
 
         if (type.kind === "pdf") {
-          var pdfText = new TextDecoder("latin1").decode(bytes.subarray(0, Math.min(bytes.length, 400000)));
-          var hasJs = /\/JavaScript|\/JS\b|\/OpenAction|\/Launch/.test(pdfText);
+          var pdfHeadLen = Math.min(bytes.length, 2 * 1024 * 1024);
+          var pdfHead = new TextDecoder("latin1").decode(bytes.subarray(0, pdfHeadLen));
+          var pdfTail = bytes.length > pdfHeadLen
+            ? new TextDecoder("latin1").decode(bytes.subarray(Math.max(0, bytes.length - 512 * 1024)))
+            : "";
+          var pdfText = pdfHead + pdfTail;
+
+          var jsHits = pdfText.match(/\/JavaScript|\/OpenAction|\/Launch/g) || [];
+          var embedded = (pdfText.match(/\/EmbeddedFile/g) || []).length;
+          var forms = (pdfText.match(/\/AcroForm|\/XFA/g) || []).length;
+          var objStreams = (pdfText.match(/\/ObjStm/g) || []).length;
+
           checks.push({
-            status: hasJs ? "warn" : "ok",
-            label: hasJs ? "PDF содержит активное содержимое" : "Активного содержимого в PDF не найдено",
-            detail: hasJs
-              ? "В документе есть /JavaScript, /OpenAction или /Launch — такие PDF могут выполнять действия при открытии."
-              : "Не найдено скриптов и авто-действий в проверенной части файла."
+            status: jsHits.length ? "warn" : "ok",
+            label: jsHits.length ? "PDF содержит активное содержимое" : "Активного содержимого в PDF не найдено",
+            detail: jsHits.length
+              ? "Найдено вхождений: " + jsHits.length + " (/JavaScript, /OpenAction, /Launch). Такие PDF могут выполнять действия при открытии."
+              : "Скриптов и автоматических действий не найдено. Проверены первые 2 МБ и последние 512 КБ файла."
           });
+
+          if (embedded) {
+            checks.push({
+              status: "warn",
+              label: "В PDF вложены файлы",
+              detail: "Вхождений /EmbeddedFile: " + embedded + ". Внутри может лежать программа — откройте вложение отдельно и проверьте источник."
+            });
+          }
+
+          if (forms && !jsHits.length) {
+            checks.push({
+              status: "info",
+              label: "Есть заполняемая форма",
+              detail: "Документ содержит поля формы (/AcroForm или /XFA). Сам по себе это не признак угрозы."
+            });
+          }
+
+          if (objStreams > 50) {
+            checks.push({
+              status: "info",
+              label: "Много сжатых потоков",
+              detail: "Вхождений /ObjStm: " + objStreams + ". Так устроены оптимизированные PDF, но изредка этим пользуются, чтобы спрятать код от чтения."
+            });
+          }
+        }
+
+        if (type.kind === "pe") {
+          var pe = parsePE(bytes);
+          if (pe) {
+            var machineName = pe.machine === 0x14c ? "x86, 32 бита"
+              : pe.machine === 0x8664 ? "x64, 64 бита"
+              : pe.machine === 0x1c0 ? "ARM"
+              : pe.machine === 0xaa64 ? "ARM64"
+              : "0x" + pe.machine.toString(16);
+
+            checks.push({
+              status: "info",
+              label: "Структура PE разобрана",
+              detail: "Архитектура: " + machineName + ", секций: " + pe.numSec + "."
+            });
+
+            var packed = pe.sections.filter(function (s) {
+              return /^\.?(upx|aspack|mpress|themida|vmp|petite|packed|enigma|nsp)/i.test(s.name);
+            });
+            if (packed.length) {
+              checks.push({
+                status: "warn",
+                label: "Файл упакован",
+                detail: "Найдены секции упаковщика: " + packed.map(function (s) { return s.name; }).join(", ") +
+                  ". Упаковка встречается и в обычных программах, но именно ею прячут вредоносный код от проверки."
+              });
+            }
+
+            var wx = pe.sections.filter(function (s) {
+              return (s.chars & 0x80000000) && (s.chars & 0x20000000);
+            });
+            if (wx.length) {
+              checks.push({
+                status: "warn",
+                label: "Секция одновременно записываемая и исполняемая",
+                detail: "Секции " + wx.map(function (s) { return s.name || "без имени"; }).join(", ") +
+                  " можно менять во время работы. Так устроены самораспаковывающиеся и полиморфные образцы."
+              });
+            }
+
+            if (!pe.sections.length) {
+              checks.push({
+                status: "warn",
+                label: "Нет описания секций",
+                detail: "В заголовке указано 0 секций — файл повреждён или собран необычным способом."
+              });
+            } else if (pe.entry) {
+              var entryInside = pe.sections.some(function (s) {
+                return s.vaddr <= pe.entry && pe.entry < s.vaddr + Math.max(s.vsize, s.rawSize);
+              });
+              if (!entryInside) {
+                checks.push({
+                  status: "warn",
+                  label: "Точка входа вне секций",
+                  detail: "Код начинает работу по адресу, которого нет ни в одной секции. Обычно так бывает у упакованных или изменённых файлов."
+                });
+              }
+            }
+          }
+        }
+
+        if (type.kind === "lnk") {
+          checks.push({
+            status: "warn",
+            label: "Ярлык Windows",
+            detail: "LNK выглядит как документ, но запускает команду или программу. Проверьте в свойствах, что именно он открывает."
+          });
+        }
+
+        if (type.kind === "macho") {
+          checks.push({
+            status: "info",
+            label: "Программа для macOS",
+            detail: "Исполняемый файл Mach-O. На Windows он не запустится, но может понадобиться злоумышленнику на чужой машине."
+          });
+        }
+
+        var entropyKinds = ["pe", "elf", "macho", "unknown", "text", "lnk"];
+        if (entropyKinds.indexOf(type.kind) !== -1 && file.size > 4096) {
+          var entropyBytes = Math.min(bytes.length, 2 * 1024 * 1024);
+          var h = entropy(bytes, 0, entropyBytes);
+          if (h > 7.4) {
+            checks.push({
+              status: "warn",
+              label: "Очень высокая энтропия",
+              detail: "Показатель " + h.toFixed(2) + " из 8 — данные выглядят сжатыми или зашифрованными. Так выглядит упакованный код, но так же выглядят архивы и шифрованные контейнеры."
+            });
+          } else if (h > 7.0) {
+            checks.push({
+              status: "info",
+              label: "Повышенная энтропия",
+              detail: "Показатель " + h.toFixed(2) + " из 8. Возможна упаковка или сжатие внутри файла; само по себе это не признак заражения."
+            });
+          }
         }
 
         if (file.size === 0) {
@@ -368,6 +625,69 @@
         status: "bad",
         label: "Домен в punycode — возможна подмена",
         detail: "Такой домен содержит нелатинские символы, замаскированные под обычные буквы (например, «а» вместо «a»). Визуально адрес выглядит как известный сайт, но ведёт в другое место."
+      });
+    }
+
+    var hasLatin = /[a-z]/.test(host);
+    var hasCyrillic = /[\u0400-\u04ff]/.test(host);
+    if (hasLatin && hasCyrillic) {
+      checks.push({
+        status: "bad",
+        label: "Латиница и кириллица в одном домене",
+        detail: "Буквы «а», «е», «о», «р», «с» кириллицей выглядят как латинские. Так собирают адреса-двойники: sberbank.ru и sberbаnk.ru визуально почти не отличаются."
+      });
+    }
+
+    var baseLabel = labels.length >= 2 ? labels[labels.length - 2] : labels[0];
+    var brandHit = null;
+
+    if (baseLabel && /^[a-z0-9-]+$/.test(baseLabel)) {
+      var isExactBrand = BRANDS.indexOf(baseLabel) !== -1;
+      var baitTail = /^(online|bank|support|help|login|signin|secure|verify|update|service|office|app|24|\d+)$/;
+
+      if (!isExactBrand) {
+        for (var bi = 0; bi < BRANDS.length; bi++) {
+          var brand = BRANDS[bi];
+
+          if (brand.length >= 4) {
+            var at = baseLabel.indexOf(brand);
+            if (at !== -1) {
+              var rest = (baseLabel.slice(0, at) + baseLabel.slice(at + brand.length)).replace(/-/g, "");
+              if (rest === "" || baitTail.test(rest)) {
+                brandHit = { brand: brand, exact: false };
+                break;
+              }
+            }
+          }
+
+          if (brand.length >= 5 && Math.abs(baseLabel.length - brand.length) <= 2 && levenshtein(baseLabel, brand) <= 1) {
+            brandHit = { brand: brand, exact: false, typo: true };
+            break;
+          }
+        }
+      }
+    }
+
+    if (brandHit && !brandHit.exact) {
+      checks.push({
+        status: "bad",
+        label: brandHit.typo ? "Домен отличается от бренда на одну букву" : "Бренд внутри чужого домена",
+        detail: "Домен «" + host + "» имитирует «" + brandHit.brand + "». Официальный сайт компании обычно занимает сам бренд в зоне .ru или .com, а не приставку к нему."
+      });
+    }
+
+    var brandInSub = null;
+    for (var si = 0; si < labels.length - 2; si++) {
+      for (var bj = 0; bj < BRANDS.length; bj++) {
+        if (labels[si].indexOf(BRANDS[bj]) !== -1) { brandInSub = { label: labels[si], brand: BRANDS[bj] }; break; }
+      }
+      if (brandInSub) break;
+    }
+    if (brandInSub && baseLabel !== brandInSub.brand) {
+      checks.push({
+        status: "warn",
+        label: "Бренд указан в поддомене",
+        detail: "«" + brandInSub.label + "» стоит до настоящего домена " + baseLabel + "." + tld + ". Всё, что левее, владелец " + baseLabel + "." + tld + " может назвать как угодно."
       });
     }
 
@@ -535,7 +855,7 @@
       hits++;
     }
 
-    if (sample.length > MAX_TEXT) {
+    if (value.length > MAX_TEXT) {
       checks.push({ status: "info", label: "Проверено начало текста", detail: "Анализ ограничен первыми " + MAX_TEXT.toLocaleString("ru-RU") + " символами." });
     }
 
@@ -717,38 +1037,58 @@
 
   /* ---------- файлы: обработчики ---------- */
 
-  function handleFiles(fileList) {
-    var files = Array.prototype.slice.call(fileList || []);
-    if (!files.length) return;
+  function analyzeOne(file) {
+    if (file.size > MAX_BYTES) {
+      addResult({
+        kind: "file",
+        title: file.name,
+        subtitle: fmtSize(file.size) + " · слишком большой",
+        checks: [{ status: "warn", label: "Превышен лимит", detail: "Лимит — 128 МБ. Файл больше, поэтому проверка не выполнялась." }],
+        meta: [{ k: "Размер", v: fmtSize(file.size) }]
+      });
+      return Promise.resolve();
+    }
 
-    setStatus("Читаю " + (files.length > 1 ? files.length + " файла(ов)" : "файл") + "…");
-
-    var chain = Promise.resolve();
-    files.slice(0, 10).forEach(function (file) {
-      chain = chain.then(function () {
-        if (file.size > MAX_BYTES) {
-          addResult({
-            kind: "file",
-            title: file.name,
-            subtitle: fmtSize(file.size) + " · слишком большой",
-            checks: [{ status: "warn", label: "Превышен лимит", detail: "Лимит — 128 МБ. Файл больше, поэтому проверка не выполнялась." }],
-            meta: [{ k: "Размер", v: fmtSize(file.size) }]
-          });
-          return;
-        }
-        return analyzeFile(file).then(addResult).catch(function () {
-          addResult({
-            kind: "file",
-            title: file.name,
-            subtitle: "не удалось прочитать",
-            checks: [{ status: "warn", label: "Ошибка чтения", detail: "Файл занят другой программой или повреждён." }],
-            meta: []
-          });
-        });
+    return analyzeFile(file).then(addResult).catch(function () {
+      addResult({
+        kind: "file",
+        title: file.name,
+        subtitle: "не удалось прочитать",
+        checks: [{ status: "warn", label: "Ошибка чтения", detail: "Файл занят другой программой или повреждён." }],
+        meta: []
       });
     });
+  }
 
-    chain.then(function () { setStatus(null); });
+  function handleFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []).slice(0, 10);
+    if (!files.length) return;
+
+    var queue = files.slice();
+    var active = 0;
+    var finished = 0;
+
+    function step() {
+      if (!queue.length && active === 0) {
+        setStatus(null);
+        return;
+      }
+
+      while (active < 3 && queue.length) {
+        var file = queue.shift();
+        active++;
+        setStatus("Проверяю " + file.name + " · " + (finished + active) + " из " + files.length);
+
+        analyzeOne(file).then(function () {
+          active--;
+          finished++;
+          step();
+        });
+      }
+    }
+
+    setStatus("Файлов в очереди: " + files.length);
+    step();
   }
 
   /* ---------- вкладки ---------- */
