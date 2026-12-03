@@ -638,6 +638,15 @@
       });
     }
 
+    var domain2 = labels.length >= 2 ? labels.slice(-2).join(".") : host;
+    if (isListed(host, domain2)) {
+      checks.push({
+        status: "bad",
+        label: "Домен в базе известных фишинговых сайтов",
+        detail: "Адрес встречался в открытых списках фишинга (Phishing Army, OpenPhish). Совпадение не доказывает, что сайт опасен прямо сейчас, — домены перепродают и переделывают. Но переходить и вводить данные не стоит."
+      });
+    }
+
     var baseLabel = labels.length >= 2 ? labels[labels.length - 2] : labels[0];
     var brandHit = null;
 
@@ -786,7 +795,8 @@
       meta: [
         { k: "Домен", v: host },
         { k: "Схема", v: u.protocol.replace(":", "") },
-        { k: "Длина", v: String(value.length) + " символов" }
+        { k: "Длина", v: String(value.length) + " символов" },
+        { k: "База фишинга", v: BLOCK_COUNT ? BLOCK_COUNT.toLocaleString("ru-RU") + " доменов" : "загружается" }
       ]
     };
   }
@@ -810,6 +820,45 @@
     { re: /schtasks[^\n]{0,80}\/create/i, s: "warn", l: "Создание задачи в планировщике", d: "Закрепление в системе: программа будет запускаться сама. Иногда это легитимная установка, иногда — автозапуск вредоносного кода." },
     { re: /reg\s+add[^\n]{0,120}Run/i, s: "warn", l: "Правка автозапуска в реестре", d: "Запись в ключ Run добавляет программу в автозагрузку." }
   ];
+
+  if (window.LIKEVIR_RULES && window.LIKEVIR_RULES.length) {
+    TEXT_RULES = TEXT_RULES.concat(window.LIKEVIR_RULES);
+  }
+
+  /* ---------- локальная база известных фишинговых доменов ---------- */
+
+  var ALLOW_HOSTS = ["sberbank.ru", "sber.ru", "gosuslugi.ru", "nalog.ru", "yandex.ru",
+    "ya.ru", "vk.com", "ok.ru", "mail.ru", "google.com", "youtube.com", "microsoft.com",
+    "live.com", "apple.com", "icloud.com", "ozon.ru", "wildberries.ru", "avito.ru",
+    "tinkoff.ru", "tbank.ru", "vtb.ru", "alfabank.ru", "gazprombank.ru", "mts.ru",
+    "megafon.ru", "beeline.ru", "telegram.org", "t.me", "wikipedia.org", "github.com",
+    "dns-shop.ru", "citilink.ru", "steampowered.com", "paypal.com", "binance.com"];
+
+  var BLOCK_SET = null;
+  var BLOCK_COUNT = 0;
+
+  function loadBlocklist() {
+    if (BLOCK_SET !== null) return;
+    BLOCK_SET = false;
+
+    var s = document.createElement("script");
+    s.src = "assets/blocklist.js?v=1";
+    s.onload = function () {
+      var raw = window.LIKEVIR_BLOCKLIST || "";
+      var arr = raw.split("\n");
+      BLOCK_SET = new Set(arr);
+      BLOCK_COUNT = arr.length;
+    };
+    s.onerror = function () { BLOCK_SET = false; };
+    document.head.appendChild(s);
+  }
+
+  function isListed(host, domain) {
+    if (!(BLOCK_SET instanceof Set)) return false;
+    var allowed = ALLOW_HOSTS.indexOf(host) !== -1 || ALLOW_HOSTS.indexOf(domain) !== -1;
+    if (allowed) return false;
+    return BLOCK_SET.has(host) || BLOCK_SET.has(domain);
+  }
 
   function analyzeText(raw) {
     var value = raw || "";
@@ -1223,6 +1272,12 @@
       applyTheme(next);
       try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* игнорируем */ }
     });
+  }
+
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(loadBlocklist, { timeout: 3000 });
+  } else {
+    setTimeout(loadBlocklist, 1200);
   }
 
   /* ---------- состояние ---------- */
