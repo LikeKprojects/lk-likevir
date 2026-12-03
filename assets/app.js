@@ -842,7 +842,7 @@
     BLOCK_SET = false;
 
     var s = document.createElement("script");
-    s.src = "assets/blocklist.js?v=2";
+    s.src = "assets/blocklist.js?v=3";
     s.onload = function () {
       var raw = window.LIKEVIR_BLOCKLIST || "";
       var arr = raw.split("\n");
